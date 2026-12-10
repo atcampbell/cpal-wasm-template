@@ -1,6 +1,27 @@
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+
+/// A one-shot request from JS to the audio callback, e.g. "randomise now".
+/// JS calls `fire`; the audio callback checks `take` once per buffer.
+#[derive(Clone)]
+pub struct Trigger(Arc<AtomicBool>);
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger(Arc::new(AtomicBool::new(false)))
+    }
+
+    /// Request the action. Called from JS.
+    pub fn fire(&self) {
+        self.0.store(true, Ordering::Relaxed)
+    }
+
+    /// Returns true once per `fire`, clearing the flag. Called from the audio callback.
+    pub fn take(&self) -> bool {
+        self.0.swap(false, Ordering::Relaxed)
+    }
+}
 
 #[derive(Clone)]
 pub struct SharedParam(Arc<AtomicU64>);
@@ -133,9 +154,10 @@ impl PointWriter<'_> {
 }
 
 /// Lock a mutex, recovering the data even if a previous holder panicked.
-/// The data is just a list of points, so it's always safe to keep using.
-fn lock(points: &Mutex<Points>) -> MutexGuard<'_, Points> {
-    points
+/// The shared data here is plain numbers for display, so it's always safe to
+/// keep using.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }

@@ -11,7 +11,16 @@ import('./pkg').catch(console.error).then((rust_module) => {
     const SCOPE_H = 'x';
     const SCOPE_V = 'y';
 
-    const scope = createScope(document.getElementById('scope'), AXIS_RANGE[SCOPE_H], AXIS_RANGE[SCOPE_V]);
+    // `history`: how many recent points are drawn (more = steadier, slower to
+    // change). `refresh_hz`: maximum redraws per second (lower = calmer).
+    // `intensity`: beam brightness (higher = darker). `mid_side: true` gives
+    // the audio vectorscope layout, for plotting left against right.
+    const scope = createScope(document.getElementById('scope'), AXIS_RANGE[SCOPE_H], AXIS_RANGE[SCOPE_V], {
+        history: 2048,
+        refresh_hz: 30,
+        intensity: 16,
+        mid_side: false,
+    });
 
     // The synth is created on the first start and then kept: stop pauses the
     // audio rather than destroying it, so the synth's state survives.
@@ -21,6 +30,13 @@ import('./pkg').catch(console.error).then((rust_module) => {
     const play_button = document.getElementById('play');
     play_button.addEventListener('click', () => {
         if (handle == null) {
+            // On iPhone and iPad, Web Audio is muted while the ringer switch
+            // is on silent. Declaring the page as media playback makes it play
+            // regardless, like a music app. Safari 16.4+ supports this; other
+            // browsers don't have `navigator.audioSession` and skip it.
+            if (navigator.audioSession) {
+                navigator.audioSession.type = 'playback';
+            }
             // Created inside a click because browsers only allow audio to
             // start from a user gesture.
             handle = rust_module.start(
@@ -58,7 +74,6 @@ import('./pkg').catch(console.error).then((rust_module) => {
     }
 
     const animate = () => {
-        scope.fade();
         if (handle != null && playing) {
             const points = handle.take_points(); // has .x, .y, .z Float32Arrays
             scope.draw(points[SCOPE_H], points[SCOPE_V]);

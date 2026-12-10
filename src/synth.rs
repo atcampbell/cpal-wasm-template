@@ -1,4 +1,4 @@
-use crate::lorenz::Lorenz;
+use crate::modules::lorenz::Lorenz;
 use crate::shared_params::{Params, PointWriter};
 
 const LORENZ_SCALE: f64 = 1.0 / 25.0;
@@ -27,7 +27,8 @@ impl Synth {
         }
     }
 
-    pub fn process(&mut self, writer: &mut PointWriter) -> f32 {
+    /// One stereo frame: (left, right).
+    pub fn process(&mut self, writer: &mut PointWriter) -> (f32, f32) {
         self.lorenz.step();
         writer.push(
             self.lorenz.x() as f32,
@@ -35,7 +36,7 @@ impl Synth {
             self.lorenz.z() as f32,
         );
 
-        let signal = self.lorenz.x();
-        to_audio_f32(signal * LORENZ_SCALE)
+        let signal = to_audio_f32(self.lorenz.x() * LORENZ_SCALE);
+        (signal, signal)
     }
 }
